@@ -13,6 +13,9 @@ export interface Methods {
   init: [void, InitResult];
   count: [{ table: string; filter: string }, number];
   page: [PageArgs, Uint8Array];
+  setCells: [{ table: string; keys: WireValue[][]; column: string; value: WireValue }, void];
+  insertRow: [{ table: string }, void];
+  deleteRows: [{ table: string; keys: WireValue[][] }, void];
 }
 
 export type HostEvent =

@@ -1,7 +1,9 @@
 import { decodeBatch, toWire } from '../shared/columnar';
 import type { InitResult, Sort } from '../shared/protocol';
 import type { TableInfo } from '../shared/schema';
-import { Grid, type GridRow, type GridSource } from './grid';
+import { toText } from './format';
+import { Grid, type GridAction, type GridRow, type GridSource } from './grid';
+import { parseInput } from './parse';
 import { call, onEvent, vscode } from './rpc';
 
 interface ViewState { table?: string; filter?: string; sort?: Sort | null }
@@ -31,12 +33,21 @@ export class App {
   readonly actions = el('div', 'actions');
   readonly toastEl = el('div', 'toast');
   readonly grid: Grid;
+  readonly addBtn = el('button', '', '+ Row');
+  readonly delBtn = el('button', '', 'Delete');
 
   constructor() {
     this.grid = new Grid({
       onHeaderClick: (c) => this.cycleSort(c),
       onError: (e) => this.toast(e.message),
+      onAction: (a, ctx) => void this.action(a, ctx).catch((e: Error) => this.toast(e.message)),
+      onSelectionChange: () => this.updateButtons(),
     });
+    this.addBtn.title = 'Insert a row with default values';
+    this.delBtn.title = 'Delete selected rows (Delete / ⌘⌫)';
+    this.addBtn.addEventListener('click', () => void this.insertRow().catch((e: Error) => this.toast(e.message)));
+    this.delBtn.addEventListener('click', () => void this.action('delete', { row: this.grid.focus.row, col: this.grid.focus.col, rows: this.grid.selectedRows() }).catch((e: Error) => this.toast(e.message)));
+    this.actions.append(this.addBtn, this.delBtn);
     this.filterInput.placeholder = 'Filter rows…';
     this.filterInput.type = 'search';
     let t = 0;
@@ -104,6 +115,7 @@ export class App {
     this.grid.setSource(this.tableSource(t), { keepPosition, emptyText: this.filter ? 'No matching rows' : 'No rows' });
     const sortCol = this.sort ? t.columns.findIndex((c) => c.name === this.sort!.column) : -1;
     this.grid.setSort(sortCol >= 0 ? sortCol : null, this.sort?.dir);
+    this.updateButtons();
   }
 
   tableSource(t: TableInfo): GridSource {
@@ -120,6 +132,72 @@ export class App {
         return rows.map((r) => ({ key: pkIdx ? pkIdx.map((i) => toWire(r[i])) : null, cells: r }));
       },
     };
+  }
+
+  /** Why the current table can't be edited, or null if it can. */
+  readOnlyReason(): string | null {
+    const t = this.current;
+    if (!t) return 'No table selected.';
+    if (this.info.readonly) return 'The database file is read-only.';
+    if (t.type === 'view') return `"${t.name}" is a view.`;
+    if (!t.rowidAlias && !t.pk.length) return `"${t.name}" has no rowid or primary key.`;
+    return null;
+  }
+
+  updateButtons() {
+    const ro = this.readOnlyReason();
+    this.addBtn.disabled = !!ro || !this.current?.rowidAlias;
+    this.delBtn.disabled = !!ro || this.total === 0;
+    this.addBtn.title = ro ?? (this.current?.rowidAlias ? 'Insert a row with default values' : 'Use the query panel to insert into WITHOUT ROWID tables');
+  }
+
+  private keysOf(rows: number[]) {
+    const keys = rows.map((r) => this.grid.row(r)?.key);
+    if (keys.some((k) => !k)) throw new Error('Some selected rows are still loading; try again.');
+    return keys as NonNullable<(typeof keys)[number]>[];
+  }
+
+  async action(a: GridAction, ctx: { row: number; col: number; rows: number[] }) {
+    const t = this.current;
+    const ro = this.readOnlyReason();
+    if (!t || !this.total) return;
+    if (ro) { this.toast(ro, 'info'); return; }
+    const col = this.grid.columns[ctx.col];
+    if (a === 'delete') {
+      const keys = this.keysOf(ctx.rows);
+      await call('deleteRows', { table: t.name, keys });
+      this.grid.selected.clear();
+      await this.reload(true);
+      return;
+    }
+    if (!col) return;
+    if (col.readonly) { this.toast(`"${col.name}" is a generated column.`, 'info'); return; }
+    if (a === 'setNull') {
+      await call('setCells', { table: t.name, keys: this.keysOf(ctx.rows), column: col.name, value: null });
+      await this.reload(true);
+      return;
+    }
+    // edit
+    const row = this.grid.row(ctx.row);
+    if (!row?.key) return;
+    const old = row.cells[ctx.col];
+    const text = await this.grid.editCell(ctx.row, ctx.col, toText(old));
+    if (text === null || text === toText(old)) return;
+    await call('setCells', { table: t.name, keys: [row.key], column: col.name, value: parseInput(text, col.type, old) });
+    await this.reload(true);
+  }
+
+  async insertRow() {
+    const t = this.current;
+    if (!t) return;
+    await call('insertRow', { table: t.name });
+    await this.reload(true);
+    if (!this.sort && !this.filter && this.total) {
+      this.grid.focus = { row: this.total - 1, col: 0 };
+      this.grid.selected = new Set([this.total - 1]);
+      this.grid.scrollToRow(this.total - 1);
+      this.grid.focusGrid();
+    }
   }
 
   cycleSort(col: number) {

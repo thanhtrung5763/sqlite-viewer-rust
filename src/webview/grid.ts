@@ -35,6 +35,8 @@ export class Grid {
   private scroller = el('div', 'grid-scroll');
   private header = el('div', 'grid-header');
   private body = el('div', 'grid-body');
+  /** Rows live in their own layer so re-rendering never detaches the cell editor. */
+  private rowsLayer = el('div', 'grid-rows');
   private empty = el('div', 'grid-empty');
   private source: GridSource | null = null;
   private widths: number[] = [];
@@ -51,16 +53,15 @@ export class Grid {
 
   constructor(private hooks: GridHooks = {}) {
     this.scroller.tabIndex = 0;
+    this.body.append(this.rowsLayer);
     this.scroller.append(this.header, this.body);
     this.root.append(this.scroller, this.empty);
     this.scroller.addEventListener('scroll', () => this.schedule());
     new ResizeObserver(() => this.schedule()).observe(this.scroller);
     this.scroller.addEventListener('keydown', (e) => this.onKey(e));
+    // Double-clicks are detected from mousedown's click count: rows are re-rendered
+    // after the first click, so a native dblclick would target a detached element.
     this.body.addEventListener('mousedown', (e) => this.onMouse(e));
-    this.body.addEventListener('dblclick', (e) => {
-      const hit = this.hit(e);
-      if (hit && hit.col >= 0) this.hooks.onAction?.('edit', { ...hit, rows: this.selectedRows() });
-    });
   }
 
   setBlockSize(n: number) { this.blockSize = n; }
@@ -210,7 +211,7 @@ export class Grid {
       }
       frag.append(r);
     }
-    this.body.replaceChildren(frag);
+    this.rowsLayer.replaceChildren(frag);
     if (this.editing) this.placeEditor();
   }
 
@@ -245,6 +246,10 @@ export class Grid {
     this.hooks.onSelectionChange?.();
     this.focusGrid();
     this.schedule();
+    if (e.detail === 2 && hit.col >= 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      this.hooks.onAction?.('edit', { ...hit, rows: this.selectedRows() });
+    }
   }
 
   private selectRange(a: number, b: number) {

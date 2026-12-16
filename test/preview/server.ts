@@ -12,7 +12,7 @@ const port = Number(process.argv[3] ?? 5177);
 const dist = path.resolve(__dirname, '../dist');
 const session = DbSession.open(file, { distDir: dist });
 const events: HostEvent[] = [];
-const handlers = createHandlers(session, { fileName: path.basename(file), pageSize: () => 500, emit: (e) => events.push(e) });
+const handlers = createHandlers(session, { fileName: path.basename(file), pageSize: () => 500, emit: (e) => events.push(e), pushEdit: () => {} });
 
 // Dark-theme stand-ins for the CSS variables VS Code injects into webviews.
 const THEME = `--vscode-font-family:-apple-system,system-ui,sans-serif;--vscode-font-size:13px;--vscode-editor-font-family:Menlo,monospace;--vscode-editor-font-size:12px;
