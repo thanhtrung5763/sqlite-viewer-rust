@@ -7,11 +7,12 @@
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/build.mjs --tests && node --test dist-test/",
+    "test": "node scripts/build.mjs --tests && node --test dist-test/*.test.js",
     "test:vscode": "node scripts/build.mjs && node dist-test-vscode/runTests.js",
     "package": "npm run build:native && node scripts/build.mjs --production && vsce package",
     "bench:data": "node bench/gen.mjs",
-    "bench": "node --expose-gc bench/run.mjs"
+    "bench": "node --expose-gc bench/run.mjs",
+    "preview": "node scripts/build.mjs && node dist-test-vscode/server.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
@@ -20,6 +21,7 @@
     "@vscode/vsce": "^4.1.1",
     "better-sqlite3": "^13.2.0",
     "esbuild": "^0.28.2",
+    "puppeteer-core": "^26.2.0",
     "sql.js": "^1.17.0",
     "tinybench": "^6.2.5",
     "typescript": "^7.0.2"

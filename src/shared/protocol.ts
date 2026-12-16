@@ -1,0 +1,24 @@
+// Messages between the extension host and the webview.
+import type { WireValue } from './columnar';
+import type { TableInfo } from './schema';
+
+export interface Sort { column: string; dir: 'asc' | 'desc' }
+
+export interface InitResult { fileName: string; readonly: boolean; tables: TableInfo[]; pageSize: number }
+
+export interface PageArgs { table: string; filter: string; sort: Sort | null; offset: number; limit: number; after?: WireValue[] }
+
+/** Request methods the webview can call on the host: name -> [args, result]. */
+export interface Methods {
+  init: [void, InitResult];
+  count: [{ table: string; filter: string }, number];
+  page: [PageArgs, Uint8Array];
+}
+
+export type HostEvent =
+  | { name: 'reload' } // data changed outside the grid (undo/redo/revert)
+  | { name: 'schema'; tables: TableInfo[] } // schema changed
+  | { name: 'command'; command: string };
+
+export type ToHost = { type: 'req'; id: number; method: keyof Methods; args: unknown };
+export type ToWebview = { type: 'res'; id: number; result?: unknown; error?: string } | { type: 'event'; event: HostEvent };

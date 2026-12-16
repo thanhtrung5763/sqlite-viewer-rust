@@ -16,7 +16,7 @@ if (argv.has('--tests')) {
   builds.push({ ...common, entryPoints: tests.map((t) => `test/unit/${t}`), outdir: 'dist-test', platform: 'node', format: 'cjs', target: 'node20' });
 }
 if (!argv.has('--tests')) {
-  builds.push({ ...common, entryPoints: ['test/vscode/runTests.ts', 'test/vscode/suite.ts'], outdir: 'dist-test-vscode', platform: 'node', format: 'cjs', target: 'node20', external: ['vscode', '@vscode/test-electron'] });
+  builds.push({ ...common, entryPoints: [{ in: 'test/vscode/runTests.ts', out: 'runTests' }, { in: 'test/vscode/suite.ts', out: 'suite' }, { in: 'test/preview/server.ts', out: 'server' }], outdir: 'dist-test-vscode', platform: 'node', format: 'cjs', target: 'node20', external: ['vscode', '@vscode/test-electron'] });
 }
 
 fs.mkdirSync(path.join(root, 'dist'), { recursive: true });
