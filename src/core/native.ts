@@ -1,8 +1,7 @@
 // Loads the platform-specific Rust engine (dist/native/sqlite_studio.<platform>-<arch>.node).
 import * as path from 'node:path';
 
-export interface RunResult { changes: number; lastInsertRowid: number }
-export interface StatementInfo { multiple: boolean; readonly: boolean; columns: number }
+import type { RunResult, StatementInfo } from './engine';
 
 export interface NativeDatabase {
   query(sql: string, paramsJson?: string | null, maxRows?: number | null): Promise<Uint8Array>;

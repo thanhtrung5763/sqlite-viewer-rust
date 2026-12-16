@@ -2,7 +2,7 @@
 // through SQLite's documented 12-step rebuild (https://sqlite.org/lang_altertable.html#otheralter),
 // editing the original CREATE TABLE text so constraints the user didn't touch
 // (CHECK, COLLATE, AUTOINCREMENT, table constraints…) are kept verbatim.
-import type { Engine } from './engine';
+import type { SqlEngine as Engine } from './engine';
 import { quoteIdent } from './sql';
 
 export interface ColumnDef { name: string; /** Everything after the name: type and constraints, as written. */ def: string }

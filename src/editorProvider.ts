@@ -1,8 +1,7 @@
-import * as fs from 'node:fs';
-import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Edit, Stmt } from './core/edits';
-import { DbSession } from './core/session';
+import type { DbSession } from './core/session';
+import { baseName, type Platform } from './platform';
 import { createHandlers, dispatch, type Handlers } from './host/handlers';
 import type { HostEvent, ToHost, ToWebview } from './shared/protocol';
 
@@ -30,11 +29,11 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
   /** The document whose editor is focused, for commands. */
   static active: { doc: SqliteDocument; panel: vscode.WebviewPanel } | undefined;
 
-  static register(context: vscode.ExtensionContext) {
+  static register(context: vscode.ExtensionContext, platform: Platform) {
     // One provider per view type: VS Code subscribes to each registration's
     // onDidChangeCustomDocument and looks documents up by that view type.
     for (const viewType of SqliteEditorProvider.viewTypes) {
-      const provider = new SqliteEditorProvider(context);
+      const provider = new SqliteEditorProvider(context, platform);
       context.subscriptions.push(vscode.window.registerCustomEditorProvider(viewType, provider, {
         supportsMultipleEditorsPerDocument: false,
         webviewOptions: { retainContextWhenHidden: true },
@@ -45,15 +44,12 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
   private readonly changes = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<SqliteDocument>>();
   readonly onDidChangeCustomDocument = this.changes.event;
 
-  constructor(private readonly context: vscode.ExtensionContext) {}
+  constructor(private readonly context: vscode.ExtensionContext, private readonly platform: Platform) {}
 
   async openCustomDocument(uri: vscode.Uri, open: vscode.CustomDocumentOpenContext): Promise<SqliteDocument> {
-    if (uri.scheme !== 'file') throw new Error('SQLite Studio can only open files on the local file system for now.');
-    let readonly = false;
-    try { fs.accessSync(uri.fsPath, fs.constants.W_OK); } catch { readonly = true; }
-    const doc = new SqliteDocument(uri, DbSession.open(uri.fsPath, { readonly, distDir: this.context.asAbsolutePath('dist') }));
+    const doc = new SqliteDocument(uri, await this.platform.open(uri));
     if (open.backupId) {
-      const stmts = JSON.parse(await fs.promises.readFile(vscode.Uri.parse(open.backupId).fsPath, 'utf8')) as Stmt[];
+      const stmts = JSON.parse(new TextDecoder().decode(await vscode.workspace.fs.readFile(vscode.Uri.parse(open.backupId)))) as Stmt[];
       if (stmts.length) await doc.session.restore(stmts);
     }
     return doc;
@@ -88,7 +84,7 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
 
     const cfg = () => vscode.workspace.getConfiguration('sqliteStudio');
     const handlers = doc.handlers = createHandlers(doc.session, {
-      fileName: path.basename(doc.uri.fsPath),
+      fileName: baseName(doc.uri),
       pageSize: () => cfg().get('pageSize', 500),
       emit: (e) => doc.emit(e),
       pushEdit: (edit) => this.pushEdit(doc, edit),
@@ -97,21 +93,22 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
         const filters: Record<string, string[]> = { CSV: ['csv'], JSON: ['json'], 'SQL (INSERT statements)': ['sql'] };
         const ordered = format ? Object.fromEntries(Object.entries(filters).sort(([, a]) => (a[0] === format ? -1 : 1))) : filters;
         const uri = await vscode.window.showSaveDialog({
-          defaultUri: vscode.Uri.joinPath(vscode.Uri.file(path.dirname(doc.uri.fsPath)), `${name}.${format ?? 'csv'}`),
+          defaultUri: vscode.Uri.joinPath(doc.uri, '..', `${name}.${format ?? 'csv'}`),
           filters: ordered,
           title: 'Export',
         });
         if (!uri) return null;
-        const ext = path.extname(uri.fsPath).slice(1).toLowerCase();
-        return { file: uri.fsPath, format: ext === 'json' || ext === 'sql' ? ext : 'csv' };
+        const ext = baseName(uri).split('.').pop()?.toLowerCase();
+        return { file: this.platform.fileArg(doc.session, uri), format: ext === 'json' || ext === 'sql' ? ext : 'csv' };
       },
       openText: async (content, language) => {
         const d = await vscode.workspace.openTextDocument({ content, language });
         await vscode.window.showTextDocument(d, { viewColumn: vscode.ViewColumn.Beside, preview: true });
       },
       exported: (rows, file) => {
-        void vscode.window.showInformationMessage(`Exported ${rows.toLocaleString()} rows to ${path.basename(file)}.`, 'Open').then((a) => {
-          if (a === 'Open') void vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
+        const uri = /^[a-z][\w+.-]*:\/\//i.test(file) ? vscode.Uri.parse(file) : vscode.Uri.file(file);
+        void vscode.window.showInformationMessage(`Exported ${rows.toLocaleString()} rows to ${baseName(uri)}.`, 'Open').then((a) => {
+          if (a === 'Open') void vscode.commands.executeCommand('vscode.open', uri);
         });
       },
     });
@@ -132,9 +129,9 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
   }
 
   async saveCustomDocumentAs(doc: SqliteDocument, destination: vscode.Uri): Promise<void> {
-    if (destination.scheme !== 'file') throw new Error('Save As only supports local files.');
-    await fs.promises.rm(destination.fsPath, { force: true });
-    await doc.session.saveAs(destination.fsPath);
+    // VACUUM INTO refuses to overwrite, so clear the destination first.
+    await vscode.workspace.fs.delete(destination, { useTrash: false }).then(undefined, () => undefined);
+    await doc.session.saveAs(this.platform.fileArg(doc.session, destination));
   }
 
   async revertCustomDocument(doc: SqliteDocument): Promise<void> {
@@ -144,10 +141,10 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
 
   /** Hot exit: stores the statements run since the last save; they are replayed on reopen. */
   async backupCustomDocument(doc: SqliteDocument, ctx: vscode.CustomDocumentBackupContext): Promise<vscode.CustomDocumentBackup> {
-    const file = ctx.destination.fsPath;
-    await fs.promises.mkdir(path.dirname(file), { recursive: true });
-    await fs.promises.writeFile(file, JSON.stringify(doc.session.dirtyJournal));
-    return { id: ctx.destination.toString(), delete: () => fs.promises.rm(file, { force: true }) };
+    const dest = ctx.destination;
+    await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(dest, '..'));
+    await vscode.workspace.fs.writeFile(dest, new TextEncoder().encode(JSON.stringify(doc.session.dirtyJournal)));
+    return { id: dest.toString(), delete: () => void vscode.workspace.fs.delete(dest).then(undefined, () => undefined) };
   }
 
   private html(webview: vscode.Webview, dist: vscode.Uri): string {

@@ -25,7 +25,7 @@ const tableSql = async (s: DbSession, t: string) => String((await q(s, `SELECT s
 
 describe('schema editing', () => {
   let s: DbSession;
-  before(async () => { s = openSession(await makeDb(SCHEMA)); });
+  before(async () => { s = await openSession(await makeDb(SCHEMA)); });
   after(() => s.close());
 
   it('parses column definitions and table constraints, respecting quotes and comments', async () => {

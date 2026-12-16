@@ -6,7 +6,7 @@ import { FIXTURE, makeDb, openSession } from './helpers';
 
 describe('read path', () => {
   let s: DbSession;
-  before(async () => { s = openSession(await makeDb(FIXTURE)); });
+  before(async () => { s = await openSession(await makeDb(FIXTURE)); });
   after(() => s.close());
 
   it('reads tables, views, keys and foreign keys', async () => {

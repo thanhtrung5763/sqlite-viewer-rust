@@ -7,17 +7,19 @@
     "build": "node scripts/build.mjs",
     "watch": "node scripts/build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/build.mjs --tests && node --test dist-test/*.test.js",
+    "test": "node scripts/build.mjs --tests && node --test dist-test/*.test.js && ENGINE=wasm node --test dist-test/*.test.js",
     "test:vscode": "node scripts/build.mjs && node dist-test-vscode/runTests.js",
-    "package": "npm run build:native && node scripts/build.mjs --production && vsce package",
+    "package": "npm run build:native && node scripts/build.mjs --production && vsce package --target $(node -p 'process.platform + \"-\" + process.arch') --allow-missing-repository",
     "bench:data": "node bench/gen.mjs",
     "bench": "node --expose-gc bench/run.mjs",
     "preview": "node scripts/build.mjs && node dist-test-vscode/server.js"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
+    "@types/sql.js": "^1.16.1",
     "@types/vscode": "^1.90.0",
     "@vscode/test-electron": "^3.1.0",
+    "@vscode/test-web": "^0.0.81",
     "@vscode/vsce": "^4.1.1",
     "better-sqlite3": "^13.2.0",
     "esbuild": "^0.28.2",
@@ -83,7 +85,7 @@
     "commands": [
       {
         "command": "sqliteStudio.exportTable",
-        "title": "Export Current Table…",
+        "title": "Export Current Table\u2026",
         "category": "SQLite Studio"
       },
       {
@@ -109,5 +111,14 @@
         }
       }
     }
-  }
+  },
+  "browser": "./dist/web/extension.js",
+  "keywords": [
+    "sqlite",
+    "database",
+    "sql",
+    "db",
+    "editor",
+    "viewer"
+  ]
 }

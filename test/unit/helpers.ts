@@ -1,8 +1,14 @@
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { Engine } from '../../src/core/engine';
+import initSqlJs, { type SqlJsStatic } from 'sql.js';
+import { Engine, openNativeSession } from '../../src/core/nativeEngine';
 import { DbSession } from '../../src/core/session';
+import { WasmEngine } from '../../src/core/wasmEngine';
+
+/** ENGINE=wasm runs every suite against the sql.js engine instead of the native one. */
+export const ENGINE = process.env.ENGINE === 'wasm' ? 'wasm' : 'native';
+let SQL: SqlJsStatic | undefined;
 
 export const DIST = path.resolve(__dirname, '../dist');
 
@@ -16,8 +22,11 @@ export async function makeDb(sql: string): Promise<string> {
   return file;
 }
 
-export function openSession(file: string) {
-  return DbSession.open(file, { distDir: DIST });
+export async function openSession(file: string): Promise<DbSession> {
+  if (ENGINE === 'native') return openNativeSession(file, { distDir: DIST });
+  SQL ??= await initSqlJs();
+  const write = async (f: string, bytes: Uint8Array) => fs.promises.writeFile(f, bytes);
+  return new DbSession(WasmEngine.open(SQL, fs.readFileSync(file), file, write), false);
 }
 
 export const FIXTURE = `

@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import { after, before, describe, it } from 'node:test';
-import { Engine } from '../../src/core/engine';
+import { Engine } from '../../src/core/nativeEngine';
 import type { DbSession } from '../../src/core/session';
 import { DIST, FIXTURE, makeDb, openSession } from './helpers';
 
@@ -15,7 +15,7 @@ const one = async (s: DbSession, sql: string) => (await s.engine.query(sql)).row
 describe('editing', () => {
   let file: string;
   let s: DbSession;
-  before(async () => { file = await makeDb(FIXTURE); s = openSession(file); });
+  before(async () => { file = await makeDb(FIXTURE); s = await openSession(file); });
   after(() => s.close());
 
   it('updates a cell inside a transaction; save commits it', async () => {
@@ -102,7 +102,7 @@ describe('editing', () => {
     await s.updateCell('users', [4], 'name', 'journaled');
     const journal = [...s.dirtyJournal];
     await s.revert();
-    const fresh = openSession(file);
+    const fresh = await openSession(file);
     await fresh.restore(journal);
     assert.equal(await one(fresh, 'SELECT name FROM users WHERE id = 4'), 'journaled');
     await fresh.revert();

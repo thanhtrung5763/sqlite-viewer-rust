@@ -1,5 +1,5 @@
 // Reads tables, views, columns and foreign keys from a database.
-import type { Engine } from './engine';
+import type { SqlEngine as Engine } from './engine';
 import { quoteIdent } from './sql';
 import type { ColumnInfo, ForeignKey, TableInfo } from '../shared/schema';
 

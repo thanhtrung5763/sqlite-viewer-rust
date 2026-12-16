@@ -4,12 +4,12 @@ import * as path from 'node:path';
 import { after, before, describe, it } from 'node:test';
 import { decodeBatch } from '../../src/shared/columnar';
 import type { DbSession } from '../../src/core/session';
-import { FIXTURE, makeDb, openSession } from './helpers';
+import { ENGINE, FIXTURE, makeDb, openSession } from './helpers';
 
 describe('query runner and export', () => {
   let file: string;
   let s: DbSession;
-  before(async () => { file = await makeDb(FIXTURE); s = openSession(file); });
+  before(async () => { file = await makeDb(FIXTURE); s = await openSession(file); });
   after(() => s.close());
 
   it('returns rows for read-only queries, capped with a truncation flag', async () => {
@@ -45,7 +45,7 @@ describe('query runner and export', () => {
     await assert.rejects(s.runQuery('SELEC 1', 10), /syntax error/);
   });
 
-  it('can interrupt a long-running query', async () => {
+  it('can interrupt a long-running query', { skip: ENGINE === 'wasm' && 'sql.js runs synchronously' }, async () => {
     const slow = s.runQuery('WITH RECURSIVE c(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM c) SELECT count(*) FROM c', 10);
     setTimeout(() => s.interrupt(), 100);
     await assert.rejects(slow, /interrupt/i);

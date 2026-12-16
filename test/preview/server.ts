@@ -3,14 +3,15 @@
 import * as fs from 'node:fs';
 import * as http from 'node:http';
 import * as path from 'node:path';
-import { DbSession } from '../../src/core/session';
+
+import { openNativeSession } from '../../src/core/nativeEngine';
 import { createHandlers, dispatch } from '../../src/host/handlers';
 import type { HostEvent } from '../../src/shared/protocol';
 
 const file = path.resolve(process.argv[2] ?? '');
 const port = Number(process.argv[3] ?? 5177);
 const dist = path.resolve(__dirname, '../dist');
-const session = DbSession.open(file, { distDir: dist });
+const session = openNativeSession(file, { distDir: dist });
 const events: HostEvent[] = [];
 const handlers = createHandlers(session, { fileName: path.basename(file), pageSize: () => 500, emit: (e) => events.push(e), pushEdit: () => {}, queryRowLimit: () => 10000,
   pickExportFile: async (name, format = 'csv') => ({ file: path.join(path.dirname(file), `${name}.export.${format}`), format }),

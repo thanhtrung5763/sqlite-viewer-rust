@@ -1,5 +1,5 @@
 // Pragma editor model: which pragmas are shown, how they're changed, and when.
-import type { Engine } from './engine';
+import type { SqlEngine as Engine } from './engine';
 
 export type PragmaKind =
   | 'connection' // per-connection setting, applies immediately, not saved in the file

@@ -8,3 +8,4 @@ dist-test/
 dist-test-vscode/
 .vscode-test/
 *.vsix
+.vscode-test-web/

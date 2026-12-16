@@ -1,30 +1,25 @@
-// Thin typed wrapper over the native database: decodes batches and encodes params.
-import { decodeBatch, paramsJson, type Batch, type WireValue } from '../shared/columnar';
-import { loadNative, type NativeDatabase, type RunResult, type StatementInfo } from './native';
+// The database engine interface used by DbSession (implemented natively and in WASM).
+import type { Batch, WireValue } from '../shared/columnar';
 
-export class Engine {
-  private constructor(private readonly db: NativeDatabase) {}
+export interface RunResult { changes: number; lastInsertRowid: number }
+export interface StatementInfo { multiple: boolean; readonly: boolean; columns: number }
+export type ExportFormat = 'csv' | 'json' | 'sql';
 
-  static open(file: string, opts: { readonly?: boolean; create?: boolean; distDir?: string } = {}): Engine {
-    return new Engine(loadNative(opts.distDir).Database.open(file, !!opts.readonly, !!opts.create));
-  }
-
-  /** Raw columnar bytes (cheap to forward to the webview). */
-  queryRaw(sql: string, params: WireValue[] = [], maxRows?: number): Promise<Uint8Array> {
-    return this.db.query(sql, params.length ? paramsJson(params) : null, maxRows ?? null);
-  }
-  describe(sql: string): Promise<StatementInfo> { return this.db.describe(sql); }
-  async query(sql: string, params: WireValue[] = []): Promise<Batch> {
-    return decodeBatch(await this.queryRaw(sql, params));
-  }
-  run(sql: string, params: WireValue[] = []): Promise<RunResult> {
-    return this.db.run(sql, params.length ? paramsJson(params) : null);
-  }
-  exec(sql: string): Promise<void> { return this.db.exec(sql); }
-  export(sql: string, params: WireValue[], file: string, format: 'csv' | 'json' | 'sql', table: string): Promise<number> {
-    return this.db.export(sql, params.length ? paramsJson(params) : null, file, format, table);
-  }
-  interrupt(): void { this.db.interrupt(); }
-  isAutocommit(): boolean | null { return this.db.isAutocommit(); }
-  close(): void { this.db.close(); }
+export interface SqlEngine {
+  /** Rows as a columnar batch (see shared/columnar.ts), optionally capped. */
+  queryRaw(sql: string, params?: WireValue[], maxRows?: number): Promise<Uint8Array>;
+  query(sql: string, params?: WireValue[]): Promise<Batch>;
+  run(sql: string, params?: WireValue[]): Promise<RunResult>;
+  exec(sql: string): Promise<void>;
+  describe(sql: string): Promise<StatementInfo>;
+  /** Streams a query's rows to `file` (whatever the engine's writer understands). */
+  export(sql: string, params: WireValue[], file: string, format: ExportFormat, table: string): Promise<number>;
+  interrupt(): void;
+  /** True when no transaction is open (null if unknown right now). */
+  isAutocommit(): boolean | null;
+  /** Called after COMMIT: engines that hold the database in memory write it back. */
+  persist(): Promise<void>;
+  /** Writes a copy of the committed database to `file`. */
+  saveCopy(file: string): Promise<void>;
+  close(): void;
 }

@@ -1,0 +1,44 @@
+# Builds one VSIX per platform (native engine compiled on each runner) plus a
+# web-only VSIX. Publishing is left as a manual step.
+name: release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-14, target: darwin-arm64 }
+          - { os: macos-13, target: darwin-x64 }
+          - { os: ubuntu-24.04, target: linux-x64 }
+          - { os: ubuntu-24.04-arm, target: linux-arm64 }
+          - { os: windows-2022, target: win32-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: dtolnay/rust-toolchain@stable
+      - run: npm ci
+      - run: npm run build:native
+      - run: node scripts/build.mjs --production
+      - run: npm test
+      - run: npx vsce package --target ${{ matrix.target }} --allow-missing-repository
+      - uses: actions/upload-artifact@v4
+        with: { name: vsix-${{ matrix.target }}, path: '*.vsix' }
+
+  web:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci
+      - run: node scripts/build.mjs --production
+      - run: npx vsce package --target web --allow-missing-repository
+      - uses: actions/upload-artifact@v4
+        with: { name: vsix-web, path: '*.vsix' }

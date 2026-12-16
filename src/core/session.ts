@@ -1,7 +1,7 @@
 // One open database: schema cache, paging queries. No VS Code imports (unit-testable).
 import type { WireValue } from '../shared/columnar';
 import type { TableInfo } from '../shared/schema';
-import { Engine } from './engine';
+import type { SqlEngine } from './engine';
 import * as ddl from './ddl';
 import { PRAGMA_ACTIONS, pragmaDef, readPragmas, setPragmaSql, type PragmaAction } from './pragmas';
 import { deleteRows, insertRow, rawSql, updateCell, type Edit, type Stmt } from './edits';
@@ -11,11 +11,8 @@ import { quoteIdent, selectAll, selectCount, selectPage, visibleColumns, whereKe
 export class DbSession {
   private schemaCache: Promise<TableInfo[]> | null = null;
 
-  constructor(readonly engine: Engine, readonly readonly: boolean) {}
+  constructor(readonly engine: SqlEngine, readonly readonly: boolean) {}
 
-  static open(file: string, opts: { readonly?: boolean; distDir?: string } = {}): DbSession {
-    return new DbSession(Engine.open(file, { ...opts, create: false }), !!opts.readonly);
-  }
 
   schema(): Promise<TableInfo[]> {
     return (this.schemaCache ??= readSchema(this.engine).catch((e) => { this.schemaCache = null; throw e; }));
@@ -331,13 +328,14 @@ export class DbSession {
 
   private async saveNow(): Promise<void> {
     if (this.engine.isAutocommit() === false) await this.engine.exec('COMMIT');
+    await this.engine.persist();
     this.active = [];
     this.journal = [];
   }
 
   /** Commits, then writes a compacted copy to `file`. */
   saveAs(file: string): Promise<void> {
-    return this.serial(async () => { await this.saveNow(); await this.engine.run('VACUUM INTO ?', [file]); });
+    return this.serial(async () => { await this.saveNow(); await this.engine.saveCopy(file); });
   }
 
   revert(): Promise<void> {

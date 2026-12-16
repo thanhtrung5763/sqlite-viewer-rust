@@ -3,7 +3,7 @@
 // (i.e. after a save).
 import { toWire, type WireValue } from '../shared/columnar';
 import { keyColumns, type TableInfo } from '../shared/schema';
-import type { Engine } from './engine';
+import type { SqlEngine as Engine } from './engine';
 import { quoteIdent, visibleColumns, whereKey } from './sql';
 
 /** `batch` statements may contain several SQL statements and take no parameters. */
