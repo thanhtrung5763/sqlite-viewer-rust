@@ -16,7 +16,16 @@ export interface Methods {
   setCells: [{ table: string; keys: WireValue[][]; column: string; value: WireValue }, void];
   insertRow: [{ table: string }, void];
   deleteRows: [{ table: string; keys: WireValue[][] }, void];
+  runQuery: [{ sql: string }, QueryResult];
+  cancel: [void, void];
+  export: [{ target: ExportTarget; format?: ExportFormat }, { rows: number; file: string } | null];
 }
+
+export type ExportFormat = 'csv' | 'json' | 'sql';
+export type ExportTarget = { table: string; filter: string; sort: Sort | null } | { sql: string };
+export type QueryResult =
+  | { kind: 'rows'; batch: Uint8Array; truncated: boolean; ms: number }
+  | { kind: 'edit'; changes: number; ms: number };
 
 export type HostEvent =
   | { name: 'reload' } // data changed outside the grid (undo/redo/revert)

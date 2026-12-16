@@ -3,12 +3,14 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 import type { Edit, Stmt } from './core/edits';
 import { DbSession } from './core/session';
-import { createHandlers, dispatch } from './host/handlers';
+import { createHandlers, dispatch, type Handlers } from './host/handlers';
 import type { HostEvent, ToHost, ToWebview } from './shared/protocol';
 
 export class SqliteDocument implements vscode.CustomDocument {
   /** Webviews showing this document (one, as multiple editors per document are disabled). */
   readonly listeners = new Set<(e: HostEvent) => void>();
+  /** RPC handlers of the open editor (also used by integration tests). */
+  handlers: Handlers | undefined;
 
   constructor(readonly uri: vscode.Uri, readonly session: DbSession) {}
 
@@ -29,14 +31,15 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
   static active: { doc: SqliteDocument; panel: vscode.WebviewPanel } | undefined;
 
   static register(context: vscode.ExtensionContext) {
-    const provider = new SqliteEditorProvider(context);
+    // One provider per view type: VS Code subscribes to each registration's
+    // onDidChangeCustomDocument and looks documents up by that view type.
     for (const viewType of SqliteEditorProvider.viewTypes) {
+      const provider = new SqliteEditorProvider(context);
       context.subscriptions.push(vscode.window.registerCustomEditorProvider(viewType, provider, {
         supportsMultipleEditorsPerDocument: false,
         webviewOptions: { retainContextWhenHidden: true },
       }));
     }
-    return provider;
   }
 
   private readonly changes = new vscode.EventEmitter<vscode.CustomDocumentEditEvent<SqliteDocument>>();
@@ -84,11 +87,29 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
     track();
 
     const cfg = () => vscode.workspace.getConfiguration('sqliteStudio');
-    const handlers = createHandlers(doc.session, {
+    const handlers = doc.handlers = createHandlers(doc.session, {
       fileName: path.basename(doc.uri.fsPath),
       pageSize: () => cfg().get('pageSize', 500),
       emit: (e) => doc.emit(e),
       pushEdit: (edit) => this.pushEdit(doc, edit),
+      queryRowLimit: () => cfg().get('queryRowLimit', 10000),
+      pickExportFile: async (name, format) => {
+        const filters: Record<string, string[]> = { CSV: ['csv'], JSON: ['json'], 'SQL (INSERT statements)': ['sql'] };
+        const ordered = format ? Object.fromEntries(Object.entries(filters).sort(([, a]) => (a[0] === format ? -1 : 1))) : filters;
+        const uri = await vscode.window.showSaveDialog({
+          defaultUri: vscode.Uri.joinPath(vscode.Uri.file(path.dirname(doc.uri.fsPath)), `${name}.${format ?? 'csv'}`),
+          filters: ordered,
+          title: 'Export',
+        });
+        if (!uri) return null;
+        const ext = path.extname(uri.fsPath).slice(1).toLowerCase();
+        return { file: uri.fsPath, format: ext === 'json' || ext === 'sql' ? ext : 'csv' };
+      },
+      exported: (rows, file) => {
+        void vscode.window.showInformationMessage(`Exported ${rows.toLocaleString()} rows to ${path.basename(file)}.`, 'Open').then((a) => {
+          if (a === 'Open') void vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));
+        });
+      },
     });
 
     webview.onDidReceiveMessage(async (m: ToHost) => {

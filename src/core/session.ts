@@ -4,7 +4,7 @@ import type { TableInfo } from '../shared/schema';
 import { Engine } from './engine';
 import { deleteRows, insertRow, rawSql, updateCell, type Edit, type Stmt } from './edits';
 import { readSchema } from './schema';
-import { selectCount, selectPage, type PageQuery } from './sql';
+import { selectAll, selectCount, selectPage, type PageQuery, type Sort } from './sql';
 
 export class DbSession {
   private schemaCache: Promise<TableInfo[]> | null = null;
@@ -35,6 +35,47 @@ export class DbSession {
   async page(table: string, q: PageQuery): Promise<Uint8Array> {
     const { sql, params } = selectPage(await this.table(table), q);
     return plain(await this.engine.queryRaw(sql, params));
+  }
+
+  // ---- query runner & export -------------------------------------------
+
+  /**
+   * Runs SQL typed by the user. Read-only statements return (up to maxRows)
+   * rows; anything that writes, and multi-statement scripts, run as an
+   * undoable edit.
+   */
+  async runQuery(sql: string, maxRows: number): Promise<
+    { kind: 'rows'; batch: Uint8Array; truncated: boolean } | { kind: 'edit'; edit: Edit; changes: number }
+  > {
+    const text = sql.trim().replace(/;\s*$/, '');
+    if (!text) throw new Error('Nothing to run.');
+    const info = await this.engine.describe(text);
+    if (!info.multiple && info.readonly) {
+      const buf = await this.engine.queryRaw(text, [], maxRows + 1);
+      const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      const truncated = view.getUint32(4, true) > maxRows;
+      return { kind: 'rows', batch: plain(truncated ? await this.engine.queryRaw(text, [], maxRows) : buf), truncated };
+    }
+    const before = Number((await this.engine.query('SELECT total_changes()')).rows[0][0]);
+    const edit = await this.runSqlEdit(text);
+    const after = Number((await this.engine.query('SELECT total_changes()')).rows[0][0]);
+    return { kind: 'edit', edit, changes: after - before };
+  }
+
+  /** Cancels the running statement (long query, count or export). */
+  interrupt() { this.engine.interrupt(); }
+
+  /** Streams a table (current filter/sort) or a query's full result to a file. */
+  async export(target: { table: string; filter?: string; sort?: Sort | null } | { sql: string }, file: string, format: 'csv' | 'json' | 'sql'): Promise<number> {
+    if ('sql' in target) {
+      const text = target.sql.trim().replace(/;\s*$/, '');
+      const info = await this.engine.describe(text);
+      if (info.multiple || !info.readonly) throw new Error('Only a single read-only query can be exported.');
+      return this.engine.export(text, [], file, format, 'query_result');
+    }
+    const t = await this.table(target.table);
+    const { sql, params } = selectAll(t, target.filter, target.sort);
+    return this.engine.export(sql, params, file, format, t.name);
   }
 
   // ---- editing ------------------------------------------------------------

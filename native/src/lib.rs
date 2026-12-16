@@ -45,7 +45,7 @@ const HEX: &[u8; 16] = b"0123456789abcdef";
 ///   per column: u32 len + name bytes, u32 len + declared type bytes
 ///   per column: u32 vals_len, nrows type tags (0 null,1 int,2 real,3 text,4 blob), vals
 ///   (int/real = 8 bytes; text/blob = u32 len + bytes)
-fn encode_columnar(stmt: &mut Statement, params: &[Value]) -> Result<Vec<u8>> {
+fn encode_columnar(stmt: &mut Statement, params: &[Value], max_rows: Option<u32>) -> Result<Vec<u8>> {
   let ncols = stmt.column_count();
   let meta: Vec<(String, String)> = stmt.columns().iter()
     .map(|c| (c.name().to_string(), c.decl_type().unwrap_or("").to_string())).collect();
@@ -54,6 +54,7 @@ fn encode_columnar(stmt: &mut Statement, params: &[Value]) -> Result<Vec<u8>> {
   let mut rows = stmt.query(rusqlite::params_from_iter(params.iter())).map_err(sql_err)?;
   let mut n: u32 = 0;
   while let Some(row) = rows.next().map_err(sql_err)? {
+    if max_rows.is_some_and(|m| n >= m) { break; }
     for c in 0..ncols {
       match row.get_ref_unwrap(c) {
         ValueRef::Null => tags[c].push(0),
@@ -198,13 +199,13 @@ fn with_conn<T>(shared: &Shared, f: impl FnOnce(&Connection) -> Result<T>) -> Re
   f(conn)
 }
 
-pub struct QueryTask { db: Shared, sql: String, params: String }
+pub struct QueryTask { db: Shared, sql: String, params: String, max_rows: Option<u32> }
 impl Task for QueryTask {
   type Output = Vec<u8>;
   type JsValue = Buffer;
   fn compute(&mut self) -> Result<Vec<u8>> {
     let params = parse_params(&self.params)?;
-    with_conn(&self.db, |c| { let mut st = c.prepare_cached(&self.sql).map_err(sql_err)?; encode_columnar(&mut st, &params) })
+    with_conn(&self.db, |c| { let mut st = c.prepare_cached(&self.sql).map_err(sql_err)?; encode_columnar(&mut st, &params, self.max_rows) })
   }
   fn resolve(&mut self, _: Env, out: Vec<u8>) -> Result<Buffer> { Ok(out.into()) }
 }
@@ -225,6 +226,25 @@ impl Task for RunTask {
     })
   }
   fn resolve(&mut self, _: Env, (changes, last_insert_rowid): (i64, i64)) -> Result<RunResult> { Ok(RunResult { changes, last_insert_rowid }) }
+}
+
+#[napi(object)]
+pub struct StatementInfo { pub multiple: bool, pub readonly: bool, pub columns: u32 }
+
+pub struct DescribeTask { db: Shared, sql: String }
+impl Task for DescribeTask {
+  type Output = (bool, bool, u32);
+  type JsValue = StatementInfo;
+  fn compute(&mut self) -> Result<(bool, bool, u32)> {
+    with_conn(&self.db, |c| match c.prepare(&self.sql) {
+      Ok(st) => Ok((false, st.readonly(), st.column_count() as u32)),
+      Err(rusqlite::Error::MultipleStatement) => Ok((true, false, 0)),
+      Err(e) => Err(sql_err(e)),
+    })
+  }
+  fn resolve(&mut self, _: Env, (multiple, readonly, columns): (bool, bool, u32)) -> Result<StatementInfo> {
+    Ok(StatementInfo { multiple, readonly, columns })
+  }
 }
 
 pub struct BatchTask { db: Shared, sql: String }
@@ -265,9 +285,16 @@ impl Database {
   }
 
   /// Runs a statement that returns rows; resolves to a columnar batch.
+  /// `max_rows` stops reading early (the query runner fetches limit + 1 to detect truncation).
   #[napi(ts_return_type = "Promise<Buffer>")]
-  pub fn query(&self, sql: String, params_json: Option<String>) -> AsyncTask<QueryTask> {
-    AsyncTask::new(QueryTask { db: self.db.clone(), sql, params: params_json.unwrap_or_default() })
+  pub fn query(&self, sql: String, params_json: Option<String>, max_rows: Option<u32>) -> AsyncTask<QueryTask> {
+    AsyncTask::new(QueryTask { db: self.db.clone(), sql, params: params_json.unwrap_or_default(), max_rows })
+  }
+
+  /// Classifies SQL without running it: single vs multiple statements, read-only, result columns.
+  #[napi(ts_return_type = "Promise<StatementInfo>")]
+  pub fn describe(&self, sql: String) -> AsyncTask<DescribeTask> {
+    AsyncTask::new(DescribeTask { db: self.db.clone(), sql })
   }
 
   /// Runs one statement with parameters; resolves to changes + last insert rowid.

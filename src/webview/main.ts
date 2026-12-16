@@ -4,9 +4,10 @@ import type { TableInfo } from '../shared/schema';
 import { toText } from './format';
 import { Grid, type GridAction, type GridRow, type GridSource } from './grid';
 import { parseInput } from './parse';
+import { QueryPanel } from './queryPanel';
 import { call, onEvent, vscode } from './rpc';
 
-interface ViewState { table?: string; filter?: string; sort?: Sort | null }
+interface ViewState { table?: string; filter?: string; sort?: Sort | null; sql?: string; queryOpen?: boolean }
 
 const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string) => {
   const e = document.createElement(tag);
@@ -35,6 +36,9 @@ export class App {
   readonly grid: Grid;
   readonly addBtn = el('button', '', '+ Row');
   readonly delBtn = el('button', '', 'Delete');
+  readonly exportBtn = el('button', '', 'Export…');
+  readonly sqlBtn = el('button', '', 'SQL');
+  readonly query: QueryPanel;
 
   constructor() {
     this.grid = new Grid({
@@ -47,7 +51,17 @@ export class App {
     this.delBtn.title = 'Delete selected rows (Delete / ⌘⌫)';
     this.addBtn.addEventListener('click', () => void this.insertRow().catch((e: Error) => this.toast(e.message)));
     this.delBtn.addEventListener('click', () => void this.action('delete', { row: this.grid.focus.row, col: this.grid.focus.col, rows: this.grid.selectedRows() }).catch((e: Error) => this.toast(e.message)));
-    this.actions.append(this.addBtn, this.delBtn);
+    this.exportBtn.title = 'Export this table (with the current filter and sort) as CSV, JSON or SQL';
+    this.sqlBtn.title = 'Toggle the query panel';
+    this.exportBtn.addEventListener('click', () => void this.exportTable());
+    this.sqlBtn.addEventListener('click', () => this.toggleQuery());
+    this.actions.append(this.addBtn, this.delBtn, this.exportBtn, this.sqlBtn);
+    this.query = new QueryPanel({
+      onError: (m) => this.toast(m),
+      onChanged: () => void this.reload(true),
+      getState: () => vscode.getState<ViewState>()?.sql ?? '',
+      saveState: (sql) => this.saveState({ sql }),
+    });
     this.filterInput.placeholder = 'Filter rows…';
     this.filterInput.type = 'search';
     let t = 0;
@@ -56,7 +70,7 @@ export class App {
       t = window.setTimeout(() => { this.filter = this.filterInput.value; void this.reload(false); }, 250);
     });
     this.toolbar.append(this.titleEl, this.filterInput, this.countEl, el('div', 'spacer'), this.actions);
-    this.main.append(this.toolbar, this.grid.root, this.toastEl);
+    this.main.append(this.toolbar, this.grid.root, this.query.root, this.toastEl);
     this.root.append(this.sidebar, this.main);
     document.getElementById('app')!.append(this.root);
   }
@@ -67,6 +81,7 @@ export class App {
     this.tables = this.info.tables;
     const st = vscode.getState<ViewState>() ?? {};
     this.renderSidebar();
+    if (st.queryOpen) this.query.toggle(true);
     const first = this.tables.find((t) => t.name === st.table) ?? this.tables[0];
     if (first) await this.select(first.name, st);
     else this.grid.setSource({ columns: [], total: 0, keyset: false, fetch: async () => [] }, { emptyText: 'This database has no tables.' });
@@ -104,7 +119,7 @@ export class App {
   async reload(keepPosition: boolean) {
     const t = this.current;
     if (!t) return;
-    vscode.setState<ViewState>({ table: t.name, filter: this.filter, sort: this.sort });
+    this.saveState({ table: t.name, filter: this.filter, sort: this.sort });
     try {
       this.total = await call('count', { table: t.name, filter: this.filter });
     } catch (e) {
@@ -132,6 +147,22 @@ export class App {
         return rows.map((r) => ({ key: pkIdx ? pkIdx.map((i) => toWire(r[i])) : null, cells: r }));
       },
     };
+  }
+
+  saveState(patch: Partial<ViewState>) {
+    vscode.setState<ViewState>({ ...(vscode.getState<ViewState>() ?? {}), ...patch });
+  }
+
+  toggleQuery(show?: boolean) {
+    this.query.toggle(show);
+    this.saveState({ queryOpen: !this.query.root.hidden });
+  }
+
+  async exportTable() {
+    const t = this.current;
+    if (!t) return;
+    try { await call('export', { target: { table: t.name, filter: this.filter, sort: this.sort } }); }
+    catch (e) { this.toast((e as Error).message); }
   }
 
   /** Why the current table can't be edited, or null if it can. */
@@ -220,7 +251,10 @@ export class App {
 const app = new App();
 onEvent((e) => {
   if (e.name === 'reload') void app.reload(true);
-  else if (e.name === 'schema') {
+  else if (e.name === 'command') {
+    if (e.command === 'export') void app.exportTable();
+    if (e.command === 'toggleQuery') app.toggleQuery();
+  } else if (e.name === 'schema') {
     app.tables = e.tables;
     const still = app.current && e.tables.find((t) => t.name === app.current!.name);
     app.renderSidebar();

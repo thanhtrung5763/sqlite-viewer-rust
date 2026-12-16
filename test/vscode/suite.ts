@@ -26,6 +26,44 @@ export async function run(): Promise<void> {
   assert.ok(tab?.input instanceof vscode.TabInputCustom, 'custom editor tab opened');
   assert.equal((tab.input as vscode.TabInputCustom).viewType, 'sqliteStudio.editor');
   console.log('  ✓ custom editor opens a .db file');
+
+  // Edit lifecycle through VS Code: dirty -> save commits -> undo -> revert.
+  const api = (await ext.activate()) as { active(): { doc: { handlers: any; session: any } } | undefined };
+  const active = api.active();
+  assert.ok(active?.doc.handlers, 'active editor exposes handlers');
+  const r = await active.doc.handlers.runQuery({ sql: "UPDATE t SET b = 'changed' WHERE a = 1" });
+  assert.equal(r.kind, 'edit');
+  await new Promise((res) => setTimeout(res, 200));
+  const isDirty = () => vscode.window.tabGroups.activeTabGroup.activeTab?.isDirty;
+  assert.equal(isDirty(), true, 'edit marks the document dirty');
+  const readCommitted = async () => {
+    const c = native.Database.open(file, true);
+    const buf: Uint8Array = await c.query("SELECT count(*) FROM t WHERE b = 'changed'");
+    c.close();
+    // last 8 bytes hold the single integer value
+    return Number(Buffer.from(buf).readBigInt64LE(buf.length - 8));
+  };
+  assert.equal(await readCommitted(), 0, 'not committed before save');
+  await vscode.commands.executeCommand('workbench.action.files.save');
+  await new Promise((res) => setTimeout(res, 300));
+  assert.equal(isDirty(), false, 'saved');
+  assert.equal(await readCommitted(), 1, 'committed after save');
+  console.log('  ✓ edit → dirty → save commits to disk');
+
+  // A cell edit carries inverse SQL, so it can be undone even after saving.
+  await active.doc.handlers.setCells({ table: 't', keys: [[2]], column: 'b', value: 'changed' });
+  await vscode.commands.executeCommand('workbench.action.files.save');
+  await new Promise((res) => setTimeout(res, 300));
+  assert.equal(await readCommitted(), 2);
+  await vscode.commands.executeCommand('undo');
+  await new Promise((res) => setTimeout(res, 300));
+  assert.equal(isDirty(), true, 'undo after save makes it dirty again');
+  assert.equal(Number((await active.doc.session.engine.query("SELECT count(*) FROM t WHERE b = 'changed'")).rows[0][0]), 1, 'undo applied');
+  await vscode.commands.executeCommand('workbench.action.files.revert');
+  await new Promise((res) => setTimeout(res, 300));
+  assert.equal(isDirty(), false, 'revert clears dirty state');
+  assert.equal(await readCommitted(), 2, 'revert keeps the saved state');
+  console.log('  ✓ undo after save, then revert');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   fs.rmSync(tmp, { recursive: true, force: true });
 }

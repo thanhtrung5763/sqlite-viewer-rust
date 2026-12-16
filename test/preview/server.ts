@@ -12,7 +12,10 @@ const port = Number(process.argv[3] ?? 5177);
 const dist = path.resolve(__dirname, '../dist');
 const session = DbSession.open(file, { distDir: dist });
 const events: HostEvent[] = [];
-const handlers = createHandlers(session, { fileName: path.basename(file), pageSize: () => 500, emit: (e) => events.push(e), pushEdit: () => {} });
+const handlers = createHandlers(session, { fileName: path.basename(file), pageSize: () => 500, emit: (e) => events.push(e), pushEdit: () => {}, queryRowLimit: () => 10000,
+  pickExportFile: async (name, format = 'csv') => ({ file: path.join(path.dirname(file), `${name}.export.${format}`), format }),
+  exported: (rows, f) => console.log(`exported ${rows} rows to ${f}`),
+});
 
 // Dark-theme stand-ins for the CSS variables VS Code injects into webviews.
 const THEME = `--vscode-font-family:-apple-system,system-ui,sans-serif;--vscode-font-size:13px;--vscode-editor-font-family:Menlo,monospace;--vscode-editor-font-size:12px;
@@ -30,7 +33,8 @@ window.acquireVsCodeApi = () => ({
     const r = await fetch('/rpc', { method: 'POST', body: JSON.stringify(m) });
     const type = r.headers.get('content-type');
     const body = type === 'application/octet-stream'
-      ? { type: 'res', id: m.id, result: new Uint8Array(await r.arrayBuffer()) } : await r.json();
+      ? { type: 'res', id: m.id, result: new Uint8Array(await r.arrayBuffer()) }
+      : JSON.parse(await r.text(), (k, v) => (v && v.$u8 !== undefined ? Uint8Array.from(atob(v.$u8), (c) => c.charCodeAt(0)) : v));
     window.postMessage(body, '*');
     for (const event of (await (await fetch('/events')).json())) window.postMessage({ type: 'event', event }, '*');
   },
@@ -54,7 +58,10 @@ http.createServer(async (req, res) => {
     try {
       const result = await dispatch(handlers, m.method, m.args);
       if (result instanceof Uint8Array) { res.setHeader('content-type', 'application/octet-stream'); res.end(result); }
-      else { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ type: 'res', id: m.id, result })); }
+      else {
+        res.setHeader('content-type', 'application/json');
+        res.end(JSON.stringify({ type: 'res', id: m.id, result }, (_k, v) => (v instanceof Uint8Array ? { $u8: Buffer.from(v).toString('base64') } : v)));
+      }
     } catch (e) {
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify({ type: 'res', id: m.id, error: (e as Error).message }));

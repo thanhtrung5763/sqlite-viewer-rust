@@ -1,6 +1,6 @@
 // Thin typed wrapper over the native database: decodes batches and encodes params.
 import { decodeBatch, paramsJson, type Batch, type WireValue } from '../shared/columnar';
-import { loadNative, type NativeDatabase, type RunResult } from './native';
+import { loadNative, type NativeDatabase, type RunResult, type StatementInfo } from './native';
 
 export class Engine {
   private constructor(private readonly db: NativeDatabase) {}
@@ -10,9 +10,10 @@ export class Engine {
   }
 
   /** Raw columnar bytes (cheap to forward to the webview). */
-  queryRaw(sql: string, params: WireValue[] = []): Promise<Uint8Array> {
-    return this.db.query(sql, params.length ? paramsJson(params) : null);
+  queryRaw(sql: string, params: WireValue[] = [], maxRows?: number): Promise<Uint8Array> {
+    return this.db.query(sql, params.length ? paramsJson(params) : null, maxRows ?? null);
   }
+  describe(sql: string): Promise<StatementInfo> { return this.db.describe(sql); }
   async query(sql: string, params: WireValue[] = []): Promise<Batch> {
     return decodeBatch(await this.queryRaw(sql, params));
   }

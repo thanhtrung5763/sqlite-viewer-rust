@@ -2,9 +2,11 @@
 import * as path from 'node:path';
 
 export interface RunResult { changes: number; lastInsertRowid: number }
+export interface StatementInfo { multiple: boolean; readonly: boolean; columns: number }
 
 export interface NativeDatabase {
-  query(sql: string, paramsJson?: string | null): Promise<Uint8Array>;
+  query(sql: string, paramsJson?: string | null, maxRows?: number | null): Promise<Uint8Array>;
+  describe(sql: string): Promise<StatementInfo>;
   run(sql: string, paramsJson?: string | null): Promise<RunResult>;
   exec(sql: string): Promise<void>;
   export(sql: string, paramsJson: string | null, path: string, format: 'csv' | 'json' | 'sql', table: string): Promise<number>;
