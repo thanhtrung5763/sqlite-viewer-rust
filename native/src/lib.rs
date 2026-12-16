@@ -279,6 +279,9 @@ impl Database {
     flags |= OpenFlags::SQLITE_OPEN_URI | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(&path, flags).map_err(sql_err)?;
     conn.busy_timeout(std::time::Duration::from_millis(2000)).map_err(sql_err)?;
+    // The bundled SQLite defaults foreign_keys to ON; use SQLite's documented
+    // default (OFF, like the sqlite3 CLI). Users can enable it per session.
+    conn.pragma_update(None, "foreign_keys", false).map_err(sql_err)?;
     conn.set_prepared_statement_cache_capacity(64);
     let interrupt = Arc::new(conn.get_interrupt_handle());
     Ok(Database { db: Arc::new(Mutex::new(Some(conn))), interrupt })

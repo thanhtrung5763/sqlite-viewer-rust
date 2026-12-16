@@ -105,6 +105,10 @@ export class SqliteEditorProvider implements vscode.CustomEditorProvider<SqliteD
         const ext = path.extname(uri.fsPath).slice(1).toLowerCase();
         return { file: uri.fsPath, format: ext === 'json' || ext === 'sql' ? ext : 'csv' };
       },
+      openText: async (content, language) => {
+        const d = await vscode.workspace.openTextDocument({ content, language });
+        await vscode.window.showTextDocument(d, { viewColumn: vscode.ViewColumn.Beside, preview: true });
+      },
       exported: (rows, file) => {
         void vscode.window.showInformationMessage(`Exported ${rows.toLocaleString()} rows to ${path.basename(file)}.`, 'Open').then((a) => {
           if (a === 'Open') void vscode.commands.executeCommand('vscode.open', vscode.Uri.file(file));

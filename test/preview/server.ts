@@ -15,6 +15,7 @@ const events: HostEvent[] = [];
 const handlers = createHandlers(session, { fileName: path.basename(file), pageSize: () => 500, emit: (e) => events.push(e), pushEdit: () => {}, queryRowLimit: () => 10000,
   pickExportFile: async (name, format = 'csv') => ({ file: path.join(path.dirname(file), `${name}.export.${format}`), format }),
   exported: (rows, f) => console.log(`exported ${rows} rows to ${f}`),
+  openText: async (content, language) => console.log(`openText(${language}): ${content.slice(0, 80)}`),
 });
 
 // Dark-theme stand-ins for the CSS variables VS Code injects into webviews.

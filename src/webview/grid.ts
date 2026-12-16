@@ -16,6 +16,7 @@ export interface GridSource {
 export type GridAction = 'edit' | 'setNull' | 'delete';
 export interface GridHooks {
   onHeaderClick?(col: number): void;
+  onHeaderContext?(col: number, x: number, y: number): void;
   onAction?(action: GridAction, ctx: { row: number; col: number; rows: number[] }): void;
   onError?(e: Error): void;
   onSelectionChange?(): void;
@@ -162,6 +163,7 @@ export class Grid {
       if (this.sortState?.col === i) h.append(el('span', 'head-sort', this.sortState.dir === 'asc' ? '▲' : '▼'));
       h.title = `${c.name}${c.type ? ` ${c.type}` : ''}\nClick to sort`;
       h.addEventListener('click', (e) => { if (!(e.target as HTMLElement).classList.contains('resize')) this.hooks.onHeaderClick?.(i); });
+      h.addEventListener('contextmenu', (e) => { e.preventDefault(); this.hooks.onHeaderContext?.(i, e.clientX, e.clientY); });
       const grip = el('div', 'resize');
       grip.addEventListener('mousedown', (e) => this.startResize(e, i));
       grip.addEventListener('dblclick', (e) => { e.stopPropagation(); this.widths[i] = defaultWidth(c); this.renderHeader(); this.schedule(); });

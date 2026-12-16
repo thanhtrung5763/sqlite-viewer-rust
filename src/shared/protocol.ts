@@ -19,7 +19,22 @@ export interface Methods {
   runQuery: [{ sql: string }, QueryResult];
   cancel: [void, void];
   export: [{ target: ExportTarget; format?: ExportFormat }, { rows: number; file: string } | null];
+  getRow: [{ table: string; key: WireValue[] }, Uint8Array];
+  fkTarget: [{ table: string; column: string; value: WireValue }, { table: string; key: WireValue[] } | null];
+  openCell: [{ table: string; column: string; value: WireValue; type: string }, void];
+  createTable: [{ name: string; body: string }, void];
+  dropTable: [{ name: string }, void];
+  renameTable: [{ name: string; to: string }, void];
+  addColumn: [{ table: string; name: string; def: string }, void];
+  editColumn: [{ table: string; column: string; name: string; def: string }, void];
+  dropColumn: [{ table: string; column: string }, void];
+  columnDefs: [{ table: string }, { name: string; def: string }[]];
+  pragmas: [void, PragmaRow[]];
+  setPragma: [{ name: string; value: string }, void];
+  pragmaAction: [{ action: string }, Uint8Array];
 }
+
+export interface PragmaRow { name: string; value: string | number | null; kind: 'connection' | 'persistent' | 'idle' | 'info'; options?: string[]; help: string }
 
 export type ExportFormat = 'csv' | 'json' | 'sql';
 export type ExportTarget = { table: string; filter: string; sort: Sort | null } | { sql: string };

@@ -2,9 +2,11 @@
 import type { WireValue } from '../shared/columnar';
 import type { TableInfo } from '../shared/schema';
 import { Engine } from './engine';
+import * as ddl from './ddl';
+import { PRAGMA_ACTIONS, pragmaDef, readPragmas, setPragmaSql, type PragmaAction } from './pragmas';
 import { deleteRows, insertRow, rawSql, updateCell, type Edit, type Stmt } from './edits';
 import { readSchema } from './schema';
-import { selectAll, selectCount, selectPage, type PageQuery, type Sort } from './sql';
+import { quoteIdent, selectAll, selectCount, selectPage, visibleColumns, whereKey, type PageQuery, type Sort } from './sql';
 
 export class DbSession {
   private schemaCache: Promise<TableInfo[]> | null = null;
@@ -35,6 +37,64 @@ export class DbSession {
   async page(table: string, q: PageQuery): Promise<Uint8Array> {
     const { sql, params } = selectPage(await this.table(table), q);
     return plain(await this.engine.queryRaw(sql, params));
+  }
+
+  // ---- row detail -------------------------------------------------------------
+
+  /** One row by key, with a leading __rowid__ column for rowid tables. */
+  async getRow(table: string, key: WireValue[]): Promise<Uint8Array> {
+    const t = await this.table(table);
+    const w = whereKey(t, key);
+    const cols = [...(t.rowidAlias ? [`${t.rowidAlias} AS __rowid__`] : []), ...visibleColumns(t).map((c) => quoteIdent(c.name))];
+    return plain(await this.engine.queryRaw(`SELECT ${cols.join(', ')} FROM ${quoteIdent(t.name)} WHERE ${w.sql}`, w.params));
+  }
+
+  /** Resolves a single-column foreign key value to the referenced row's table and key. */
+  async fkTarget(table: string, column: string, value: WireValue): Promise<{ table: string; key: WireValue[] } | null> {
+    if (value === null) return null;
+    const t = await this.table(table);
+    const fk = t.foreignKeys.find((f) => f.from.length === 1 && f.from[0] === column);
+    if (!fk) return null;
+    const target = (await this.schema()).find((x) => x.name.toLowerCase() === fk.table.toLowerCase());
+    if (!target) return null;
+    const toCol = fk.to[0] ?? target.pk[0];
+    if (!toCol) return null;
+    const keySel = target.rowidAlias ? target.rowidAlias : target.pk.map(quoteIdent).join(', ');
+    if (!keySel) return null;
+    const r = await this.engine.query(`SELECT ${keySel} FROM ${quoteIdent(target.name)} WHERE ${quoteIdent(toCol)} = ? LIMIT 1`, [value]);
+    if (!r.rows.length) return null;
+    return { table: target.name, key: r.rows[0].map((v) => (typeof v === 'bigint' ? { $int: v.toString() } : (v as WireValue))) };
+  }
+
+  // ---- pragmas ----------------------------------------------------------------
+
+  pragmas() { return readPragmas(this.engine); }
+
+  /** Connection pragmas apply now; persistent ones are edits; 'idle' ones need no pending changes. */
+  async setPragma(name: string, value: string): Promise<Edit | null> {
+    const sql = setPragmaSql(name, value);
+    const kind = pragmaDef(name).kind;
+    if (kind === 'persistent') return this.serial(() => this.apply({ label: `Set ${name}`, forward: [{ sql, params: [], batch: true }], inverse: null }));
+    return this.serial(async () => {
+      if (kind === 'idle' && this.engine.isAutocommit() === false) throw new Error(`Save or revert your changes before changing ${name}.`);
+      if (kind === 'idle') this.assertWritable();
+      await this.engine.exec(sql);
+      return null;
+    });
+  }
+
+  /** Maintenance pragmas; results come back as a batch. */
+  async pragmaAction(action: PragmaAction): Promise<Uint8Array> {
+    if (!PRAGMA_ACTIONS.includes(action)) throw new Error(`Unknown action: ${action}`);
+    if (action === 'vacuum' || action === 'analyze') {
+      return this.serial(async () => {
+        this.assertWritable();
+        if (this.engine.isAutocommit() === false) throw new Error(`Save or revert your changes before running ${action.toUpperCase()}.`);
+        await this.engine.exec(action.toUpperCase());
+        return plain(await this.engine.queryRaw(`SELECT '${action} done' AS result`));
+      });
+    }
+    return plain(await this.engine.queryRaw(`PRAGMA ${action}`));
   }
 
   // ---- query runner & export -------------------------------------------
@@ -191,6 +251,78 @@ export class DbSession {
     // Re-label the savepoint entry with the finished edit so undo can roll it back.
     this.active[this.active.length - 1].edit = edit;
     return edit;
+  }
+
+  // ---- schema changes --------------------------------------------------------
+
+  /**
+   * Runs a schema change built step by step inside one savepoint. Statements
+   * are recorded as the edit's forward script (for redo); a failure anywhere,
+   * including the foreign key check, rolls everything back.
+   */
+  private ddl(label: string, build: (run: (sql: string) => Promise<void>) => Promise<void>): Promise<Edit> {
+    return this.serial(async () => {
+      const forward: Stmt[] = [];
+      const edit: Edit = { label, forward, inverse: null, schema: true };
+      try {
+        const before = await ddl.foreignKeyViolations(this.engine);
+        await this.inSavepoint(edit, async () => {
+          await build(async (sql) => { const s = { sql, params: [], batch: true }; await this.runStmt(s); forward.push(s); });
+          // Only fail on problems this change introduced, not pre-existing ones.
+          if (before !== null) {
+            const after = await ddl.foreignKeyViolations(this.engine);
+            if (after === null) throw new Error('This change breaks a foreign key: a referenced column would no longer be a primary key or unique.');
+            if (after > before) throw new Error(`This change would break ${after - before} foreign key reference(s).`);
+          }
+        });
+      } finally {
+        await this.engine.exec('PRAGMA legacy_alter_table = OFF');
+        this.invalidateSchema();
+      }
+      return edit;
+    });
+  }
+
+  createTable(name: string, body: string) { const c = ddl.createTable(name, body); return this.ddl(c.label, (run) => run(c.sql)); }
+  dropTable(name: string) { const c = ddl.dropTable(name); return this.ddl(c.label, (run) => run(c.sql)); }
+  renameTable(name: string, to: string) { const c = ddl.renameTable(name, to); return this.ddl(c.label, (run) => run(c.sql)); }
+  columnDefs(table: string) { return ddl.columnDefs(this.engine, table); }
+
+  addColumn(table: string, name: string, def: string) {
+    return this.ddl(`Add column ${table}.${name}`, async (run) => {
+      try { await run((await ddl.addColumn(this.engine, table, name, def)).sql); }
+      catch (e) {
+        if (/NOT NULL constraint failed/i.test(String(e))) throw new Error(`Existing rows have no value for "${name}": add a DEFAULT, or allow NULL.`);
+        throw e;
+      }
+    });
+  }
+
+  /** Renames and/or redefines a column (rename via ALTER, definition via rebuild). */
+  editColumn(table: string, column: string, name: string, def: string) {
+    return this.ddl(`Edit column ${table}.${column}`, async (run) => {
+      let changed = false;
+      if (name !== column) { await run(ddl.renameColumn(table, column, name).sql); changed = true; }
+      const rebuild = await ddl.changeColumnDef(this.engine, table, name, def);
+      if (rebuild) { await run(rebuild); changed = true; }
+      if (!changed) throw new Error('Nothing changed.');
+    });
+  }
+
+  /** ALTER TABLE DROP COLUMN, falling back to a rebuild when SQLite refuses. */
+  dropColumn(table: string, column: string) {
+    return this.ddl(`Drop column ${table}.${column}`, async (run) => {
+      const { simple, rebuild } = await ddl.dropColumn(this.engine, table, column);
+      await this.engine.exec('SAVEPOINT drop_try');
+      try {
+        await this.engine.exec(simple.sql);
+        await this.engine.exec('ROLLBACK TO drop_try; RELEASE drop_try');
+        await run(simple.sql);
+      } catch {
+        await this.engine.exec('ROLLBACK TO drop_try; RELEASE drop_try');
+        await run((await rebuild()).sql);
+      }
+    });
   }
 
   runSqlEdit(sql: string): Promise<Edit> { return this.serial(() => this.apply(rawSql(sql))); }

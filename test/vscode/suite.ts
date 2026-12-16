@@ -64,6 +64,23 @@ export async function run(): Promise<void> {
   assert.equal(isDirty(), false, 'revert clears dirty state');
   assert.equal(await readCommitted(), 2, 'revert keeps the saved state');
   console.log('  ✓ undo after save, then revert');
+
+  // Schema change is undoable through VS Code's undo stack.
+  await active.doc.handlers.createTable({ name: 'made_in_test', body: 'id INTEGER PRIMARY KEY' });
+  const hasTable = async () => (await active.doc.session.schema()).some((t: { name: string }) => t.name === 'made_in_test');
+  assert.equal(await hasTable(), true);
+  await vscode.commands.executeCommand('undo');
+  await new Promise((res) => setTimeout(res, 300));
+  assert.equal(await hasTable(), false, 'undo removed the created table');
+  console.log('  ✓ create table, undo');
+
+  // Open a JSON cell in an editor tab.
+  await active.doc.handlers.openCell({ table: 't', column: 'b', value: '{"a":[1,2]}', type: 'TEXT' });
+  await new Promise((res) => setTimeout(res, 500));
+  const ed = vscode.window.activeTextEditor;
+  assert.equal(ed?.document.languageId, 'json');
+  assert.equal(ed?.document.getText(), '{\n  "a": [\n    1,\n    2\n  ]\n}');
+  console.log('  ✓ open cell in a JSON editor tab');
   await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   fs.rmSync(tmp, { recursive: true, force: true });
 }
