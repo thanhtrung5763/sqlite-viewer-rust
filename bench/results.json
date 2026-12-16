@@ -1,0 +1,268 @@
+{
+  "nodeSqlite": {
+    "results": {
+      "open": {
+        "median": 0.253875,
+        "p95": 0.546333,
+        "n": 10
+      },
+      "page1 · columnar": {
+        "median": 2.227083,
+        "p95": 2.368833,
+        "n": 10
+      },
+      "page1 · json": {
+        "median": 2.395583,
+        "p95": 2.782875,
+        "n": 10
+      },
+      "deepOffset · columnar": {
+        "median": 29.986292,
+        "p95": 36.946916,
+        "n": 10
+      },
+      "keyset · columnar": {
+        "median": 1.71325,
+        "p95": 2.02625,
+        "n": 10
+      },
+      "sortUnindexed · columnar": {
+        "median": 86.384667,
+        "p95": 135.116542,
+        "n": 5
+      },
+      "likeScan · columnar": {
+        "median": 104.937917,
+        "p95": 112.434,
+        "n": 5
+      },
+      "page50k · columnar": {
+        "median": 138.955,
+        "p95": 176.852333,
+        "n": 10
+      },
+      "page50k · json": {
+        "median": 146.378042,
+        "p95": 190.746583,
+        "n": 10
+      },
+      "export CSV 1M rows": {
+        "median": 2481.513958,
+        "p95": 2495.775083,
+        "n": 3
+      },
+      "10k UPDATEs in savepoint": {
+        "median": 233.68425,
+        "p95": 303.321667,
+        "n": 5
+      }
+    },
+    "maxRssMB": 351.4375,
+    "bytes": {
+      "page1": 146163,
+      "deepOffset": 149936,
+      "keyset": 149936,
+      "sortUnindexed": 157832,
+      "likeScan": 33,
+      "page50k": 7423360
+    },
+    "csvSize": 155563860
+  },
+  "betterSqlite": {
+    "results": {
+      "open": {
+        "median": 0.233125,
+        "p95": 0.44225,
+        "n": 10
+      },
+      "page1 · columnar": {
+        "median": 2.234542,
+        "p95": 2.366292,
+        "n": 10
+      },
+      "page1 · json": {
+        "median": 3.357292,
+        "p95": 3.541541,
+        "n": 10
+      },
+      "deepOffset · columnar": {
+        "median": 42.341125,
+        "p95": 44.973875,
+        "n": 10
+      },
+      "keyset · columnar": {
+        "median": 1.898292,
+        "p95": 2.293958,
+        "n": 10
+      },
+      "sortUnindexed · columnar": {
+        "median": 87.16625,
+        "p95": 89.726791,
+        "n": 5
+      },
+      "likeScan · columnar": {
+        "median": 105.436,
+        "p95": 108.060791,
+        "n": 5
+      },
+      "page50k · columnar": {
+        "median": 131.969625,
+        "p95": 148.305916,
+        "n": 10
+      },
+      "page50k · json": {
+        "median": 149.2745,
+        "p95": 161.392083,
+        "n": 10
+      },
+      "export CSV 1M rows": {
+        "median": 2322.666375,
+        "p95": 2359.315792,
+        "n": 3
+      },
+      "10k UPDATEs in savepoint": {
+        "median": 236.027708,
+        "p95": 259.346333,
+        "n": 5
+      }
+    },
+    "maxRssMB": 343.828125,
+    "bytes": {
+      "page1": 146163,
+      "deepOffset": 149936,
+      "keyset": 149936,
+      "sortUnindexed": 157832,
+      "likeScan": 33,
+      "page50k": 7423360
+    },
+    "csvSize": 155563860
+  },
+  "rust": {
+    "results": {
+      "open": {
+        "median": 0.139667,
+        "p95": 0.238292,
+        "n": 10
+      },
+      "page1 · columnar": {
+        "median": 0.530916,
+        "p95": 0.600416,
+        "n": 10
+      },
+      "deepOffset · columnar": {
+        "median": 28.44825,
+        "p95": 29.616583,
+        "n": 10
+      },
+      "keyset · columnar": {
+        "median": 0.557208,
+        "p95": 0.654709,
+        "n": 10
+      },
+      "sortUnindexed · columnar": {
+        "median": 72.582709,
+        "p95": 73.346333,
+        "n": 5
+      },
+      "likeScan · columnar": {
+        "median": 95.040334,
+        "p95": 97.101583,
+        "n": 5
+      },
+      "page50k · columnar": {
+        "median": 26.204375,
+        "p95": 27.620542,
+        "n": 10
+      },
+      "export CSV 1M rows": {
+        "median": 694.480666,
+        "p95": 699.041166,
+        "n": 3
+      },
+      "10k UPDATEs in savepoint": {
+        "median": 214.644667,
+        "p95": 216.600791,
+        "n": 5
+      }
+    },
+    "maxRssMB": 158.484375,
+    "bytes": {
+      "page1": 146163,
+      "deepOffset": 149936,
+      "keyset": 149936,
+      "sortUnindexed": 157832,
+      "likeScan": 33,
+      "page50k": 7423360
+    },
+    "csvSize": 155563860
+  },
+  "sqljs": {
+    "results": {
+      "open": {
+        "median": 20.635709,
+        "p95": 20.849916,
+        "n": 5
+      },
+      "page1 · columnar": {
+        "median": 2.098,
+        "p95": 2.692791,
+        "n": 10
+      },
+      "page1 · json": {
+        "median": 4.861916,
+        "p95": 5.939959,
+        "n": 10
+      },
+      "deepOffset · columnar": {
+        "median": 21.595584,
+        "p95": 23.447333,
+        "n": 10
+      },
+      "keyset · columnar": {
+        "median": 1.9355,
+        "p95": 2.173542,
+        "n": 10
+      },
+      "sortUnindexed · columnar": {
+        "median": 92.022833,
+        "p95": 105.010667,
+        "n": 5
+      },
+      "likeScan · columnar": {
+        "median": 120.508333,
+        "p95": 121.418375,
+        "n": 5
+      },
+      "page50k · columnar": {
+        "median": 131.854417,
+        "p95": 133.575167,
+        "n": 10
+      },
+      "page50k · json": {
+        "median": 231.6605,
+        "p95": 248.150041,
+        "n": 10
+      },
+      "export CSV 1M rows": {
+        "median": 2150.762584,
+        "p95": 2172.327417,
+        "n": 3
+      },
+      "10k UPDATEs in savepoint": {
+        "median": 61.099875,
+        "p95": 83.800792,
+        "n": 5
+      }
+    },
+    "maxRssMB": 720.109375,
+    "bytes": {
+      "page1": 146163,
+      "deepOffset": 149936,
+      "keyset": 149936,
+      "sortUnindexed": 157832,
+      "likeScan": 33,
+      "page50k": 7423360
+    },
+    "csvSize": 155563860
+  }
+}

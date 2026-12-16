@@ -1,0 +1,4 @@
+node_modules/
+bench/data/
+bench/rust-engine/target/
+bench/*.node
