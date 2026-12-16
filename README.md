@@ -86,6 +86,29 @@ slow cases), with the OS file cache warm. All four produced byte-identical outpu
 Reproduce: `npm run bench:data && npm run bench`. Full results, including p95 times and the JSON-encoding cases, are in
 `bench/RESULTS.md`.
 
+## Compared with SQLite Viewer
+
+We also timed this extension against [SQLite Viewer](https://github.com/qwtel/sqlite-viewer-vscode) v26.9.1 (free
+tier, from the marketplace) from the outside, as a user would see it. Each extension was installed in its own
+throw-away copy of VS Code 1.151 on an Apple M1 Pro. We timed from opening the file until the first row's text was on
+screen, using 3 fresh launches per case and alternating the order. SQLite Viewer's file size limit was raised so it
+could open the 1 GB file; by default it stops at 200 MB.
+
+| Database | First row visible: SQLite Viewer | First row visible: this extension | Memory over idle VS Code: SQLite Viewer | Memory over idle VS Code: this extension |
+|---|---:|---:|---:|---:|
+| 126 MB, 1M rows | 794 ms | **390 ms** (2.0× faster) | about +600 MB | about 0 MB |
+| 1 GB, 8M rows | 1,922 ms | **477 ms** (4.0× faster) | about +1,300 MB | about +400 MB |
+
+- SQLite Viewer loads the database into memory, so its opening time and memory use grow with the file. This
+  extension reads only the pages it needs.
+- Memory figures are uncertain by about ±150 MB, because an idle VS Code alone varied between 1.28 and 1.57 GB.
+  In every pair of runs SQLite Viewer used 450–750 MB more.
+- Only opening a file was measured. Scrolling, sorting and editing happen inside each extension's own interface and
+  weren't compared; both run SQLite, so they should feel similar for everyday browsing.
+
+Reproduce: `bench/compare.mjs` (usage at the top of the file). `OUT=… ROWS=8000000 node bench/gen.mjs` makes the
+1 GB database.
+
 ## Development
 
 ```sh

@@ -1,9 +1,9 @@
-// Generates bench/data/mixed.db: 1M rows of mixed types (int, real, text, blob, null).
+// Generates bench/data/mixed.db (or $OUT): $ROWS (default 1M) rows of mixed types (int, real, text, blob, null).
 import Database from 'better-sqlite3';
 import fs from 'node:fs';
 const ROWS = Number(process.env.ROWS ?? 1_000_000);
 fs.mkdirSync(new URL('./data/', import.meta.url), { recursive: true });
-const path = new URL('./data/mixed.db', import.meta.url).pathname;
+const path = process.env.OUT ?? new URL('./data/mixed.db', import.meta.url).pathname;
 fs.rmSync(path, { force: true });
 const db = new Database(path);
 db.pragma('journal_mode = WAL');
