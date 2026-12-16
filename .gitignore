@@ -2,3 +2,9 @@ node_modules/
 bench/data/
 bench/rust-engine/target/
 bench/*.node
+native/target/
+dist/
+dist-test/
+dist-test-vscode/
+.vscode-test/
+*.vsix

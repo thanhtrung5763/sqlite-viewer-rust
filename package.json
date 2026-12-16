@@ -1,15 +1,111 @@
 {
-  "name": "sqlite-studio-vscode",
-  "version": "0.0.0",
+  "name": "sqlite-studio",
+  "version": "0.1.0",
   "private": true,
-  "type": "module",
   "scripts": {
+    "build:native": "node scripts/build-native.mjs",
+    "build": "node scripts/build.mjs",
+    "watch": "node scripts/build.mjs --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/build.mjs --tests && node --test dist-test/",
+    "test:vscode": "node scripts/build.mjs && node dist-test-vscode/runTests.js",
+    "package": "npm run build:native && node scripts/build.mjs --production && vsce package",
     "bench:data": "node bench/gen.mjs",
     "bench": "node --expose-gc bench/run.mjs"
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/vscode": "^1.90.0",
+    "@vscode/test-electron": "^3.1.0",
+    "@vscode/vsce": "^4.1.1",
     "better-sqlite3": "^13.2.0",
+    "esbuild": "^0.28.2",
     "sql.js": "^1.17.0",
-    "tinybench": "^6.2.5"
+    "tinybench": "^6.2.5",
+    "typescript": "^7.0.2"
+  },
+  "displayName": "SQLite Studio",
+  "description": "View, edit and query SQLite databases in VS Code. Fast native engine, no paywall.",
+  "publisher": "sqlite-studio-dev",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Data Science",
+    "Other"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "sqliteStudio.editor",
+        "displayName": "SQLite Studio",
+        "selector": [
+          {
+            "filenamePattern": "*.sqlite"
+          },
+          {
+            "filenamePattern": "*.sqlite3"
+          },
+          {
+            "filenamePattern": "*.db"
+          },
+          {
+            "filenamePattern": "*.db3"
+          },
+          {
+            "filenamePattern": "*.sdb"
+          },
+          {
+            "filenamePattern": "*.s3db"
+          },
+          {
+            "filenamePattern": "*.gpkg"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "sqliteStudio.editorAnyFile",
+        "displayName": "SQLite Studio",
+        "selector": [
+          {
+            "filenamePattern": "*"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "sqliteStudio.exportTable",
+        "title": "Export Current Table…",
+        "category": "SQLite Studio"
+      },
+      {
+        "command": "sqliteStudio.runQuery",
+        "title": "Toggle Query Panel",
+        "category": "SQLite Studio"
+      }
+    ],
+    "configuration": {
+      "title": "SQLite Studio",
+      "properties": {
+        "sqliteStudio.pageSize": {
+          "type": "number",
+          "default": 500,
+          "minimum": 50,
+          "maximum": 5000,
+          "description": "Rows fetched per page while scrolling."
+        },
+        "sqliteStudio.queryRowLimit": {
+          "type": "number",
+          "default": 10000,
+          "description": "Maximum rows shown for a query run from the query panel."
+        }
+      }
+    }
   }
 }
