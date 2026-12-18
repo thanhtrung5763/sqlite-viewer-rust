@@ -1,5 +1,5 @@
 {
-  "name": "sqlite-studio",
+  "name": "sqlite-viewer-rust",
   "version": "0.1.0",
   "private": true,
   "scripts": {
@@ -28,7 +28,7 @@
     "tinybench": "^6.2.5",
     "typescript": "^7.0.2"
   },
-  "displayName": "SQLite Studio",
+  "displayName": "SQLite Viewer (Rust)",
   "description": "View, edit and query SQLite databases in VS Code. Fast native engine, no paywall.",
   "icon": "media/icon.png",
   "publisher": "thanhtrung5763",

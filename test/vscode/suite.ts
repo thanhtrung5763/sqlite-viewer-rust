@@ -7,7 +7,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 export async function run(): Promise<void> {
-  const ext = vscode.extensions.all.find((e) => e.packageJSON.name === 'sqlite-studio');
+  const ext = vscode.extensions.all.find((e) => e.packageJSON.name === 'sqlite-viewer-rust');
   assert.ok(ext, 'extension present');
   const distDir = path.join(ext.extensionPath, 'dist');
   const native = require(path.join(distDir, 'native', `sqlite_studio.${process.platform}-${process.arch}.node`));
