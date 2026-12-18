@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/build.mjs --tests && node --test dist-test/*.test.js && ENGINE=wasm node --test dist-test/*.test.js",
     "test:vscode": "node scripts/build.mjs && node dist-test-vscode/runTests.js",
-    "package": "npm run build:native && node scripts/build.mjs --production && vsce package --target $(node -p 'process.platform + \"-\" + process.arch') --allow-missing-repository",
+    "package": "npm run build:native && node scripts/build.mjs --production && vsce package --target $(node -p 'process.platform + \"-\" + process.arch') --allow-missing-repository --no-rewrite-relative-links",
     "bench:data": "node bench/gen.mjs",
     "bench": "node --expose-gc bench/run.mjs",
     "preview": "node scripts/build.mjs && node dist-test-vscode/server.js"
@@ -31,7 +31,8 @@
   "displayName": "SQLite Studio",
   "description": "View, edit and query SQLite databases in VS Code. Fast native engine, no paywall.",
   "icon": "media/icon.png",
-  "publisher": "sqlite-studio-dev",
+  "publisher": "thanhtrung5763",
+  "author": "thanhtrung5763",
   "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"

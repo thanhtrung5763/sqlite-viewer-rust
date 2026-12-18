@@ -6,6 +6,7 @@
 !dist/sql-wasm.wasm
 !dist/native/**
 !media/icon.png
+!media/screenshots/**
 !package.json
 !README.md
 !LICENSE

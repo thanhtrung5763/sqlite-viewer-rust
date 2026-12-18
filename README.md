@@ -2,6 +2,8 @@
 
 View, edit and query SQLite databases inside VS Code. Everything is included: no paid tier, no license key.
 
+![A 30,000-row table in the grid, with the tables and views of the database on the left](media/screenshots/grid.png)
+
 ## Features
 
 - **Opens any size**: on desktop a native engine (Rust + SQLite) reads the file directly; nothing is loaded into memory up front.
@@ -13,6 +15,12 @@ View, edit and query SQLite databases inside VS Code. Everything is included: no
 - **Row details**: every field of a row in a side panel. Foreign keys expand inline, nested, and can be edited there. Any cell opens in a VS Code tab, with JSON and Markdown detected.
 - **Pragma editor**: change settings such as `foreign_keys`, `journal_mode` and `user_version`, and run `integrity_check`, `foreign_key_check`, `optimize`, `analyze` and `vacuum`.
 - **Works in VS Code for the Web** (vscode.dev) with a WebAssembly engine.
+
+![Row details: every field of an order, with its customer foreign key expanded inline](media/screenshots/details.png)
+
+![Query panel: a JOIN with GROUP BY and its results, timed](media/screenshots/query.png)
+
+![Pragma editor: connection and file settings, and maintenance actions](media/screenshots/pragmas.png)
 
 ## Shortcuts (grid)
 
