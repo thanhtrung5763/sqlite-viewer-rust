@@ -5,6 +5,7 @@
 !dist/web/extension.js
 !dist/sql-wasm.wasm
 !dist/native/**
+!media/icon.png
 !package.json
 !README.md
 !LICENSE

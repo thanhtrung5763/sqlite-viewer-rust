@@ -30,6 +30,7 @@
   },
   "displayName": "SQLite Studio",
   "description": "View, edit and query SQLite databases in VS Code. Fast native engine, no paywall.",
+  "icon": "media/icon.png",
   "publisher": "sqlite-studio-dev",
   "license": "MIT",
   "engines": {
