@@ -9,7 +9,7 @@
     "typecheck": "tsc --noEmit",
     "test": "node scripts/build.mjs --tests && node --test dist-test/*.test.js && ENGINE=wasm node --test dist-test/*.test.js",
     "test:vscode": "node scripts/build.mjs && node dist-test-vscode/runTests.js",
-    "package": "npm run build:native && node scripts/build.mjs --production && vsce package --target $(node -p 'process.platform + \"-\" + process.arch') --allow-missing-repository --no-rewrite-relative-links",
+    "package": "npm run build:native && node scripts/build.mjs --production && node scripts/readme-inline.mjs && vsce package --target $(node -p 'process.platform + \"-\" + process.arch') --allow-missing-repository --no-rewrite-relative-links --readme-path dist/README.md",
     "bench:data": "node bench/gen.mjs",
     "bench": "node --expose-gc bench/run.mjs",
     "preview": "node scripts/build.mjs && node dist-test-vscode/server.js"
