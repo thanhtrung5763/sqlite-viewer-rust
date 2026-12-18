@@ -1,6 +1,6 @@
 {
   "name": "sqlite-viewer-rust",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "scripts": {
     "build:native": "node scripts/build-native.mjs",
@@ -95,7 +95,7 @@
     "commands": [
       {
         "command": "sqliteStudio.exportTable",
-        "title": "Export Current Table\u2026",
+        "title": "Export Current Table…",
         "category": "SQLite Studio"
       },
       {
