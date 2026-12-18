@@ -25,9 +25,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: npm ci
       - run: npm run build:native
-      - run: node scripts/build.mjs --production && node scripts/readme-inline.mjs
+      - run: node scripts/build.mjs --production
       - run: npm test
-      - run: npx vsce package --target ${{ matrix.target }} --allow-missing-repository --no-rewrite-relative-links --readme-path dist/README.md
+      - run: npx vsce package --target ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with: { name: vsix-${{ matrix.target }}, path: '*.vsix' }
 
@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: npm ci
-      - run: node scripts/build.mjs --production && node scripts/readme-inline.mjs
-      - run: npx vsce package --target web --allow-missing-repository --no-rewrite-relative-links --readme-path dist/README.md
+      - run: node scripts/build.mjs --production
+      - run: npx vsce package --target web
       - uses: actions/upload-artifact@v4
         with: { name: vsix-web, path: '*.vsix' }
